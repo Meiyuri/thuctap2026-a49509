@@ -2,7 +2,23 @@
 --1. Liệt kê các giá trị khác nhau của invoice_type cùng số hóa đơn, tổng actual_amount, số hóa đơn có tiền âm. 
 --Dựa vào kết quả, đoán ý nghĩa của từng loại 550, 551, 552, 553
 ----------------------------------------------------------------------------------------
+/* Tổng 251,945 (12,144 trả hàng) | Tổng doanh thu = 132,470,568,621
 
+   8206 hóa đơn âm => 550, 553 | doanh thu = -2,615,105,836
+   - 7912 hóa đơn TH => [553]
+   - 294 hóa đơn còn lại => 550, 553
+   
+   2331 hóa đơn=0 => đủ cả 4
+   - 1879 hóa đơn TH => [553]
+   - 452 hóa đơn còn lại => cả 4
+   
+   241,408 hóa đơn dương => đủ cả 4 
+   - 2353 hóa đơn TH => [553] 
+   - 239,055 hóa đơn còn lại => cả 4
+
+   DỰ ĐOÁN:
+   - 553: chứng từ trả hàng
+*/
 SELECT invoice_type, invoice_number, actual_amount 
 FROM masked_data.invoice
 WHERE CAST(actual_amount AS FLOAT) < 0.0 
@@ -36,20 +52,6 @@ SELECT DISTINCT(invoice_type)
 FROM masked_data.invoice 
 WHERE sale_channel = 'Tại cửa hàng'
 
-/* Tổng 251,945 (12,144 trả hàng) | Tổng doanh thu = 132,470,568,621
-
-   8206 hóa đơn âm => 550, 553 | doanh thu = -2,615,105,836
-   - 7912 hóa đơn TH => [553]
-   - 294 hóa đơn còn lại => 550, 553
-   
-   2331 hóa đơn=0 => đủ cả 4
-   - 1879 hóa đơn TH => [553]
-   - 452 hóa đơn còn lại => cả 4
-   
-   241,408 hóa đơn dương => đủ cả 4 
-   - 2353 hóa đơn TH => [553] 
-   - 239,055 hóa đơn còn lại => cả 4
-*/
 SELECT DISTINCT(is_cancelled) FROM masked_data.invoice 
 WHERE invoice_type = '553'
 
