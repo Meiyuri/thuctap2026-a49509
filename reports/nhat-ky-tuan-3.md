@@ -1,3 +1,4 @@
+## Nhật ký tuần 3
 Đã tìm được ý nghĩa của invoice_type:
 - 550: Chứng từ bán hàng thông thường
 - 551: Chứng từ bán hàng online
