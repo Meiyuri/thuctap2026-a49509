@@ -2,7 +2,15 @@
 --1. Liệt kê các giá trị khác nhau của invoice_type cùng số hóa đơn, tổng actual_amount, số hóa đơn có tiền âm. 
 --Dựa vào kết quả, đoán ý nghĩa của từng loại 550, 551, 552, 553
 ----------------------------------------------------------------------------------------
-/* Tổng 251,945 (12,144 trả hàng) | Tổng doanh thu = 132,470,568,621
+/*  
+		so_lg
+---------------
+550		230,042
+551		6551
+552		3204
+553		12148
+
+   Tổng 251,945 (12,144 trả hàng) | Tổng doanh thu = 132,470,568,621
 
    8206 hóa đơn âm => 550, 553 | doanh thu = -2,615,105,836
    - 7912 hóa đơn TH => [553]
@@ -15,45 +23,180 @@
    241,408 hóa đơn dương => đủ cả 4 
    - 2353 hóa đơn TH => [553] 
    - 239,055 hóa đơn còn lại => cả 4
-
+   
    DỰ ĐOÁN:
-   - 553: chứng từ trả hàng
+   - 550: Chứng từ bán hàng thông thường
+   - 551: Chứng từ bán hàng online
+   - 552: Chứng từ nhập bù
+   - 553: chứng từ đổi/ trả hàng 
 */
 SELECT invoice_type, invoice_number, actual_amount 
 FROM masked_data.invoice
 WHERE CAST(actual_amount AS FLOAT) < 0.0 
+LIMIT 10
 
--- Liệt kê gtri của invoice_type
-SELECT DISTINCT(invoice_type)
+-- Liệt kê gtri của invoice_type, tổng doanh thu (âm, =0, dương), số lượng hóa đơn âm tiền
+/* 551, 552 không có hóa đơn âm tiền
+ * 553 có tổng doanh thu âm (-2,111,255,419). 7907/12,132 đơn âm
+ * 550 có 292/229,891 đơn âm
+*/
+SELECT invoice_type, SUM(actual_amount::NUMERIC) AS sum_actual_amount,
+	SUM(actual_amount::NUMERIC) FILTER (WHERE actual_amount::NUMERIC < 0.0) AS neg_actual_amount,	
+	SUM(actual_amount::NUMERIC) FILTER (WHERE actual_amount::NUMERIC > 0.0) AS pos_actual_amount,
+	COUNT(*) FILTER (WHERE actual_amount::NUMERIC = 0.0) AS num_zero_actual_amount,
+	COUNT(*) AS cnt_invoice,
+	COUNT(*) FILTER (WHERE actual_amount::NUMERIC < 0.0) AS cnt_neg_invoice
 FROM masked_data.invoice
-WHERE CAST(actual_amount AS FLOAT) > 0.0
+WHERE (is_cancelled = 'false') AND (is_revenue_valid = 'true')
+GROUP BY invoice_type
 
--- Tỉnh tổng doanh thu và tổng doanh thu của hóa đơn âm
-SELECT SUM(CAST(actual_amount AS FLOAT))
+-- Kiểm tra trong số hóa đơn âm có nhiu invoice_number là TH (trả hàng) --> đều là 553. 7912 not_at_store, 7710 at_store
+SELECT invoice_type, COUNT(invoice_number) AS not_at_store,
+	COUNT(invoice_number) FILTER (WHERE sale_channel = 'Tại cửa hàng') AS at_store
 FROM masked_data.invoice
-WHERE CAST(actual_amount AS FLOAT) < 0.0 AND (is_cancelled = 'false') AND (is_revenue_valid = 'true')
+WHERE (invoice_number LIKE '%TH%') AND actual_amount::NUMERIC < 0.0
+GROUP BY invoice_type
 
--- Kiểm tra trong số hóa đơn âm có nhiu invoice_number là TH (trả hàng)
-SELECT COUNT(invoice_number)
+-- Trong những hóa đơn âm TH, 11,534/12,148 đơn quantity < 0
+WITH a AS (
+	SELECT i.invoice_number, i.invoice_type, i.total_item_amount, i.total_amount, i.actual_amount,
+		sale_channel, payment_status, id.quantity 
+	FROM masked_data.invoice i
+	LEFT JOIN masked_data.invoice_detail id
+	ON i.invoice_id = id.invoice_id 
+	WHERE (i.invoice_number LIKE '%TH%') AND actual_amount::NUMERIC < 0.0
+)
+SELECT COUNT(*) FILTER (WHERE quantity::NUMERIC < 0) AS neg_quantity, 
+	COUNT(*) FILTER (WHERE quantity::NUMERIC > 0) pos_quantity,
+	COUNT(*)
+FROM a
+
+-- Tất cả đơn quantity < 0 đều là 553
+SELECT invoice_type, count(*)
+FROM masked_data.invoice i
+LEFT JOIN masked_data.invoice_detail id
+ON i.invoice_id = id.invoice_id 
+WHERE id.quantity::NUMERIC < 0
+GROUP BY invoice_type
+
+-- [553] 17,235 quantity < 0, 9653 > 0 
+SELECT COUNT(*) FILTER (WHERE quantity::NUMERIC < 0.0) AS neg_quantity, 
+	COUNT(*) FILTER (WHERE quantity::NUMERIC > 0.0) pos_quantity,
+	COUNT(*)
+FROM masked_data.invoice i
+LEFT JOIN masked_data.invoice_detail id ON i.invoice_id = id.invoice_id
+WHERE i.invoice_type = '553'
+
+-- [553] Kiểm tra đổi hàng. Qua quan sát, có thể thấy cùng 1 invoice_number,
+-- quantity -1 và 1 là sản phẩm khác size, hoặc khác sản phẩm cùng size,...
+SELECT i.invoice_number, i.sale_channel, id.quantity, id.item_code, id.product_name, s.size_code, 
+	id.unit_price, i.discount_amount, i.total_amount, i.actual_amount
+FROM masked_data.invoice i
+LEFT JOIN masked_data.invoice_detail id ON i.invoice_id = id.invoice_id
+LEFT JOIN masked_data.sku s ON id.item_code = s.sku
+LEFT JOIN masked_data.item ON s.item_no = item.item
+WHERE i.invoice_type = '553'
+ORDER BY invoice_number
+
+-- [550] 292 đơn âm, 435 đơn = 0. 99% là đơn hoàn thành. 
+-- Không có đơn nào có quantity < 0. Các kênh bán và số lượng đơn tương ứng:
+/*
+Adayroi			185
+Tại cửa hàng	227634
+Tiktok			215
+[NULL]			2008
+*/
+SELECT sale_channel, COUNT(*)
+FROM masked_data.invoice i
+WHERE i.invoice_type = '550'
+GROUP BY sale_channel
+
+-- [550] Kiểm tra các đơn âm và =0 => có thể là quà tặng, túi đựng hoặc ctrinh giảm giá
+/* Đơn = 0: 
+- sản phẩm là quà tặng / có cả sản phẩm bth với unit_price = 0, 3 cái amount = 0
+- discount = total_amount
+- có những đơn total_amount = 0 và discount có tồn tại (discount lúc này = tổng unit_price * quantity)
+- có những đơn unit_price và 3 cái amount = 0
+Đơn âm:
+- tất cả 292 đơn đều có discount > total_amount
+- có đơn có total_amount = 0, sản phẩm ở đây là quà tặng
+*/
+SELECT i.invoice_id, item_code, id.product_name, quantity, unit_price, 
+	i.total_amount, i.discount_amount, i.actual_amount, i.payment_status_label 
+FROM masked_data.invoice i
+LEFT JOIN masked_data.invoice_detail id ON i.invoice_id = id.invoice_id
+WHERE i.invoice_type = '550' AND actual_amount::NUMERIC = 0.0
+ORDER BY i.invoice_id 
+
+-- [552] Check kênh bán: tất cả là 'Tại cửa hàng'. Tổng 3204 đơn
+SELECT sale_channel, count(*) FROM masked_data.invoice 
+WHERE invoice_type = '552' GROUP BY sale_channel
+
+SELECT * FROM masked_data.invoice 
+WHERE invoice_type = '552'
+
+-- [552] có 3204 đơn. trong đó 3203 đơn invoice_number có đuôi NB, 1 đơn đuôi (OFFDC6Q). 
+-- Có 1 đơn cũng đuôi NB nhưng thuộc 550 (OFFWNBT)
+SELECT invoice_type, COUNT(*)
 FROM masked_data.invoice
-WHERE (invoice_number LIKE '%TH%') AND CAST(actual_amount AS FLOAT) < 0.0
+WHERE invoice_number LIKE '%NB%'
+GROUP BY invoice_type
 
--- Trong những đơn trả hàng / ko trả có số chứng từ nào? 
-SELECT DISTINCT(invoice_type)
+SELECT *
 FROM masked_data.invoice
-WHERE (invoice_number LIKE '%TH%') AND CAST(actual_amount AS FLOAT) = 0.0
+WHERE invoice_type = '552' AND invoice_number NOT LIKE '%NB%'
 
--- Kiểm tra số chứng từ online/offline [550, 551, 553]
-SELECT DISTINCT(invoice_type)
-FROM masked_data.invoice 
-WHERE sale_channel IS NOT NULL AND sale_channel != 'Tại cửa hàng'
+-- [552] Kiểm tra giờ phát sinh hóa đơn: Nhiều đơn tập trung vào khoảng 9-10h, 21-22h, hoặc 0h.
+/* 
+Đây là thời điểm vắng khách. Các đơn phát sinh nhiều ở Mall, không có trên Road.
+Ở Mall thường bắt buộc xuất hóa đơn và thu tiền qua máy POS của chính Mall đó (để kiểm soát doanh thu và thu tiền chiết khấu).
+Máy POS k liên thông với hệ thống quản lý khi. 
+Do đó khi KH thanh toán xong, thu ngân phải dùng hóa đơn đó để gõ lại vào hệ thống.
+=> Đây là chứng từ nhập bù
+*/
+SELECT EXTRACT(HOUR FROM invoice_time::TIME) AS hour_of_day,
+       COUNT(*) AS invoice_count
+FROM masked_data.invoice
+WHERE invoice_type = '552'
+GROUP BY EXTRACT(HOUR FROM invoice_time::TIME)
+ORDER BY hour_of_day;
 
-SELECT DISTINCT(invoice_type)
-FROM masked_data.invoice 
-WHERE sale_channel = 'Tại cửa hàng'
+-- [552] Các đơn phát sinh nhiều nhất ở Mall
+SELECT b.door_type, b.channel, COUNT(i.invoice_id) AS cnt_order
+FROM masked_data.invoice i
+LEFT JOIN masked_data.branch b ON i.branch_code = b.location_code
+WHERE i.invoice_type = '550'
+GROUP BY b.door_type, b.channel
+ORDER BY cnt_order DESC
 
-SELECT DISTINCT(is_cancelled) FROM masked_data.invoice 
-WHERE invoice_type = '553'
+--[551] Kênh bán: Shopee (6546 đơn), Haravan (4), Tiktok (1)
+SELECT sale_channel, COUNT(*)
+FROM masked_data.invoice
+WHERE invoice_type = '551'
+GROUP BY sale_channel
+
+--[551] payment_status_label
+/*
+da_huy		29
+that_bai	34
+unknown_5	3
+unknown_6	255
+unknown_8	6229
+unknown_9	1
+*/
+SELECT payment_status_label, COUNT(*)
+FROM masked_data.invoice
+WHERE invoice_type = '551'
+GROUP BY payment_status_label
+
+-- [551] Check shipping, delivery_date => shipping_parter, delivery_date, is_code chỉ có ở 551
+SELECT invoice_type, 
+       COUNT(shipping_partner_name) AS cnt_shipping_partner,
+       COUNT(delivery_date) AS cnt_delivery_date,
+       COUNT(*) FILTER (WHERE is_cod = 'true') AS cnt_is_cod,
+       COUNT(*) AS cnt_invoice
+FROM masked_data.invoice
+GROUP BY invoice_type
 
 ----------------------------------------------------------------------------------------
 -- 2. Số hóa đơn và doanh thu theo sale_channel. Có bao nhiêu hóa đơn không có kênh bán?
