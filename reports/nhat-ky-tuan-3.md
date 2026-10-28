@@ -8,6 +8,7 @@ Máy POS k liên thông với hệ thống quản lý kho. Do đó khi KH thanh 
 
 Biết cách dùng window function. Window function có thể truy vấn kết quả thành nhiều dòng thay vì 1 dòng như aggregate function 
 Biết cách tạo bảng ảo như WITH AS và VIEW. WITH AS tạo bảng tạm thời ở mỗi lần chạy và không lưu vào data gốc. VIEW tạo bảng ảo với 1 lần CREATE, sau đó có thể dùng tiếp mà không cần chạy lại, có thể xóa, sửa và không làm ảnh hưởng đến data gốc.
+
 Học được khái niệm mới:
 - AOV: giá trị đơn trung bình = tổng doanh thu / tổng số đơn hàng
 - Cohort: nhóm KH có đặc điểm chung nào đó
