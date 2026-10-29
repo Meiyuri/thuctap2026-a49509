@@ -13,8 +13,8 @@ GROUP BY c.customer_id, c.member_level_name,  cp.total_point
 
 -- View sales line: Mỗi dòng bán hàng đã làm sạch: ngày, cửa hàng, kênh, khách, SKU, item, ngành hàng, size, số lượng, doanh thu dòng
 CREATE VIEW view_sales_line AS
-SELECT i.invoice_date::DATE AS sales_date, i.branch_id, i.sale_channel,
-    i.customer_id, id.item_code AS sku, s.item_no, item.group_cat,
+SELECT i.invoice_date::DATE AS sales_date, i.branch_code, i.branch_name, i.sale_channel,
+    i.customer_id, id.item_code AS sku, s.item_no, item.group_cat, id.product_name,
     s.size_code, size_name, id.quantity, id.total_amount::NUMERIC AS line_revenue
 FROM masked_data.invoice i
 JOIN masked_data.invoice_detail id ON i.invoice_id = id.invoice_id
