@@ -15,7 +15,7 @@ GROUP BY c.customer_id, c.member_level_name,  cp.total_point
 CREATE VIEW view_sales_line AS
 SELECT i.invoice_date::DATE AS sales_date, i.branch_code, i.branch_name, i.sale_channel,
     i.customer_id, id.item_code AS sku, s.item_no, item.group_cat, id.product_name,
-    s.size_code, size_name, id.quantity, id.total_amount::NUMERIC AS line_revenue
+    s.size_code, size_name, id.quantity::NUMERIC, id.total_amount::NUMERIC AS line_revenue
 FROM masked_data.invoice i
 JOIN masked_data.invoice_detail id ON i.invoice_id = id.invoice_id
 LEFT JOIN masked_data.sku s ON id.item_code = s.sku
