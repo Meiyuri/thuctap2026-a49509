@@ -23,6 +23,7 @@ FROM masked_data.invoice i
 JOIN masked_data.invoice_detail id ON i.invoice_id = id.invoice_id
 LEFT JOIN masked_data.sku s ON id.item_code = s.sku
 LEFT JOIN masked_data.item ON s.item_no = item.item
+WHERE i.is_cancelled = false AND i.is_revenue_valid = true 
 
 -- View daily sales: Doanh thu, số hóa đơn, số khách theo ngày × cửa hàng
 
@@ -34,4 +35,5 @@ SELECT invoice_date::DATE AS sales_date, branch_code, branch_name, door_type, ar
     COUNT(*) FILTER (WHERE customer_id IS NULL) AS num_guest
 FROM masked_data.invoice i
 LEFT JOIN masked_data.branch b ON i.branch_code = b.location_code 
+WHERE i.is_cancelled = false AND i.is_revenue_valid = true 
 GROUP BY invoice_date::DATE, branch_code, branch_name, door_type, area
