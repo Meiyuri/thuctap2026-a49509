@@ -1,0 +1,3 @@
+- Hoàn thành kiểm tra chất lượng dữ liệu trên 3 view
+- Làm sạch dữ liệu và lưu lại vào file parquet, có ghi lại quyết định làm sạch
+- Chọn 5 câu hỏi A B D E G phân tích, mỗi câu hỏi có thống kê mô tả, phân tính đơn, đa biến, theo thời gian, kiểm định thống kê và vẽ biểu đồ
