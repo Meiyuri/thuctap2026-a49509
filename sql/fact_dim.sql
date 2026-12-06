@@ -6,17 +6,20 @@ SELECT * FROM masked_data.invoice
 -- và total_amount = actual_amount nếu sale_channel = tại cửa hàng
 -- total_item_amount trong i là chưa trừ đi discount
 
-
--- fact_sales_line (đã tạo)
+-- [DONE] fact_sales_line
+SELECT count(*) FROM masked_data.invoice_detail 
 --------------------------------------------------------------------------------------------------------------------
-CREATE OR REPLACE VIEW fact_sales_line AS 
+CREATE VIEW fact_sales_line AS 
 SELECT detail_key, id.invoice_id, i.invoice_number, i.invoice_type::NUMERIC, i.invoice_date::DATE, i.invoice_date::TIME AS invoice_time, 
 	i.customer_id, i.branch_code, i.sale_channel, id.item_code AS sku, id.quantity::NUMERIC, 
 	id.unit_price::NUMERIC, id.discount_amount::NUMERIC, id.total_amount::NUMERIC, i.actual_amount::NUMERIC,
 	CASE 
 		WHEN id.quantity::NUMERIC < 0.0 THEN 1
 		ELSE 0
-	END AS is_return
+	END AS is_return,
+	CASE 
+		WHEN id.unit_price::NUMERIC = 0.0 THEN 1 ELSE 0
+	END AS is_0dong	
 FROM masked_data.invoice_detail id
 LEFT JOIN masked_data.invoice i
 ON id.invoice_id = i.invoice_id
@@ -24,7 +27,13 @@ WHERE i.is_revenue_valid = 'true' AND i.is_cancelled = 'false'
 ORDER BY id.invoice_id
 --------------------------------------------------------------------------------------------------------------------
 
--- fact_invoice (đã tạo)
+SELECT sku, product_name, quantity, unit_price, id.discount_amount, id.total_amount, actual_amount
+FROM masked_data.invoice i
+LEFT JOIN masked_data.invoice_detail id ON i.invoice_id = id.invoice_id 
+LEFT JOIN masked_data.sku s ON id.item_code = s.sku 
+WHERE id.unit_price::NUMERIC = 0.0
+
+-- [DONE] fact_invoice 
 --------------------------------------------------------------------------------------------------------------------
 CREATE OR REPLACE VIEW fact_invoice AS
 SELECT i.invoice_id, i.invoice_number, i.invoice_type, i.invoice_date::DATE, i.invoice_date::TIME AS invoice_time,
@@ -43,8 +52,10 @@ ON i.customer_id = c.customer_id
 WHERE i.is_revenue_valid = 'true' AND i.is_cancelled = 'false'
 
 --------------------------------------------------------------------------------------------------------------------
+SELECT MAX(invoice_date::DATE) FROM masked_data.invoice
+SELECT MIN(invoice_date::DATE) FROM masked_data.invoice
 
--- dim_date
+-- [DONE] dim_date
 CREATE OR REPLACE VIEW dim_date AS
 SELECT
     d::DATE AS date_key,
@@ -74,15 +85,16 @@ SELECT
     END AS is_weekend
 
 FROM GENERATE_SERIES(
-    '2025-01-01'::DATE,
-    '2025-12-31'::DATE,
+    '2024-05-03'::DATE,
+    '2026-11-30'::DATE,
     INTERVAL '1 day'
 ) AS d
 
-SELECT * FROM v_pbi_dim_store 
--- dim_store (đã tạo)
+-- [DONE] dim_store 
+-- k trùng khóa chính
+
 CREATE OR REPLACE VIEW dim_store AS 
-SELECT location_code, location_name, channel, 
+SELECT location_code, location_name, channel,
 	CASE 
 		WHEN area IS NULL THEN 'Không xác định' 
 		WHEN area IN ('Shopee', 'Lazada', 'Web', 'Tiktok') THEN 'Online'
@@ -100,17 +112,7 @@ SELECT location_code, location_name, channel,
 	END AS status
 FROM masked_data.branch b
 
-UNION ALL  -- Bố sung CH111
-
-SELECT 
-    'CH111' AS location_code,
-    'Sự kiện' AS location_name,
-    'Event' AS channel,
-    'Không xác định' AS area,
-    'Không xác định' AS door_type,
-    'Com' AS status
-    
--- Mã CH111 k có trong branch
+-- Mã CH111 là mã cho event (1 mã ứng với nhiều branch_code)
 SELECT DISTINCT i.branch_code, COUNT(*) AS so_don
 FROM masked_data.invoice i
 LEFT JOIN masked_data.branch b 
@@ -132,28 +134,38 @@ WHERE TRIM(UPPER(branch_code)) = 'CH111'
 GROUP BY branch_name, DATE_TRUNC('month', invoice_date::DATE)
 ORDER BY thang;
 
--- dim_product (đã tạo)
-CREATE VIEW dim_product AS 
-SELECT sku, sku_name, item_no, product_name, group_cat, category, subcat, 
+SELECT * FROM dim_store
+WHERE area = 'Không xác định'
+
+-- [DONE] dim_product
+CREATE OR REPLACE VIEW dim_product AS 
+SELECT 
+	CASE 
+		WHEN sku = 'Vcmomy' THEN 'VCMOMY' ELSE sku -- VCMOMY trong invoice_details = Vcmomy trong sku, item => đổi bên sku thành VCMOMY 
+	END AS sku, 
+	sku_name, item_no, product_name, group_cat, category, subcat, 
 	gender, size_name, color_name, season, group_brand, 
 	CASE 
+		WHEN (sku_name LIKE '%Rabity%' OR product_name LIKE '%Rabity%' OR group_brand = 'Rabity') THEN 'Thương hiệu riêng'
+		WHEN (group_brand IN ('Disney', 'Elle', 'WR')) THEN 'Bản quyền nhân vật'
 		WHEN licenses IS NULL THEN '(blank)'
 		ELSE licenses
 	END AS licenses	
 FROM masked_data.sku s
 LEFT JOIN masked_data.item i
 ON s.item_no = i.item
+WHERE sku_name <> '0'
 
--- dim_customer (đã tạo)
+-- [DONE] dim_customer
+
 CREATE OR REPLACE VIEW dim_customer AS
 WITH customer_clean AS (
     SELECT * FROM (
         SELECT *,
             ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY
             	CASE
-                    WHEN member_level_id IS NOT NULL
-                     AND member_level_id <>
-                     '00000000-0000-0000-0000-000000000000'
+                    WHEN member_level_id IS NOT NULL 
+                    AND member_level_id <> '00000000-0000-0000-0000-000000000000'
                     THEN 1 ELSE 0
                 END DESC,
                 ingested_at DESC
@@ -172,9 +184,21 @@ SELECT DISTINCT(c.customer_id), c.customer_code,
 	CASE 
 		WHEN v.total_point IS NULL THEN 0 ELSE v.total_point::NUMERIC
 	END AS total_point,	
-	v.num_order, total_cost, first_day, last_day, v.r_score, v.f_score, v.m_score
+	CASE 
+		WHEN v.num_order IS NULL THEN 0 ELSE v.num_order
+	END AS num_order, 
+	total_cost, first_day, last_day, v.r_score, v.f_score, v.m_score,
+	CASE 
+		WHEN v.num_order = 1 THEN '1 lần'
+        WHEN v.num_order = 2 THEN '2 lần'
+        WHEN v.num_order = 3 THEN '3 lần'
+        WHEN v.num_order = 4 THEN '4 lần'
+        WHEN v.num_order >= 5 THEN '>= 5 lần'
+	END AS group_num_order	
 FROM customer_clean c
 LEFT JOIN masked_data.customer_points cp ON c.customer_id = cp.customer_id
 LEFT JOIN view_customer_summary v
 ON c.customer_id = v.customer_id
- 
+
+
+SELECT * FROM dim_customer 
