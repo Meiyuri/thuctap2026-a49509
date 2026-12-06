@@ -1,0 +1,3 @@
+-	Kết nối được các bảng dim với bảng fact, tất cả đều quan hệ 1 – nhiều
+-	Viết measure Doanh thu thuần, Số hóa đơn, Số lượng bán, Số lượng trả, Tổng số khách, AOV, UPT, Tỷ lệ trả hàng, Tỷ lệ giảm giá, % DT thành viên, DT tháng trước, DT lũy kế năm, %MoM cho KPI, Xếp hạng cửa hàng
+-	Dựng được trang 1, 2, 3
