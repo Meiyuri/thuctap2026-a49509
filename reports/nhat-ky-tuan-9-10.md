@@ -1,0 +1,7 @@
+-	Hạn chế của dashboard tính đến hết tuần 7: Dashboard vẫn chưa trả lời được câu hỏi chính của từng trang. Dashboard chỉ ở mức mô tả, có thể thấy được biến đổi trong doanh thu nhưng chưa rõ nguyên do, chưa đưa ra được quyết định. 
+-	Giảng viên gửi thêm dữ liệu năm 2024 và 2026, kiểm tra và cập nhật lại các bảng fact và dim. Viết thêm measure để tính chỉ số YoY (học được viết hàm YoY_Perc trong DAX để không phải lặp lại 1 công thức tính nhiều lần)
+-	Sửa khung cho 4 trang dashboard: tạo 1 khung thống nhất bằng figma, gồm 1 ô đậm chứa tiêu đề, ô bên trái màu trắng chứa thanh điều phối và các bộ lọc
+-	Sửa dashboard: Chọn bảng màu đồng nhất, thêm measure ASP (Average Selling Price – giá bán trung bình), thanh điều phối, bộ lọc thời gian thống nhất ở góc phải bên trên. Dashboard 3 sửa lại bố cục cho đỡ rối mắt, sửa biểu đồ size thành Top 10 size bán chạy
+-	Hoàn thiện dashboard 4: bổ sung % Doanh thu khách quay lại, phân khúc khách hàng RFM, xếp hạng doanh thu theo hạng thẻ, tỷ lệ giữ chân khách hàng
+-	Viết bảng đối chiếu số liệu giữa SQL và Power BI
+-	Quay video demo
