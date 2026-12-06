@@ -1,0 +1,2 @@
+-	Viết mô tả các thẻ KPI vào file kpi-definition.md
+-	Tạo 6 view gồm 2 bảng fact và 4 bảng dim, làm sạch trực tiếp trong SQL. Đã sửa được lỗi và kết nối thành công với Power BI (lỗi do chưa điền tài khoản và mật khẩu server)
